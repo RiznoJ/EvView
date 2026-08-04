@@ -5893,7 +5893,17 @@ async fn udp_receiver_task(state: SharedState, udp_port: u16) {
                         sub_variances,
                         raw_motion,
                     ) = extract_features_from_frame(&frame, &ns.frame_history, sample_rate_hz);
+                    info!(
+                        "[DBG-STAGE1-EXTRACT] node={} variance={:.6} motion_band={:.6} breathing_band={:.6} spectral={:.6} mean_rssi={:.6} confidence={:.6}",
+                        node_id, features.variance, features.motion_band_power,
+                        features.breathing_band_power, features.spectral_power,
+                        features.mean_rssi, classification.confidence
+                    );
                     smooth_and_classify_node(ns, &mut classification, raw_motion);
+                    info!(
+                        "[DBG-STAGE2-SMOOTH] node={} confidence={:.6}",
+                        node_id, classification.confidence
+                    );
 
                     // Adaptive override using cloned model (safe, no raw pointers).
                     if let Some(ref model) = adaptive_model_clone {
@@ -5915,6 +5925,15 @@ async fn udp_receiver_task(state: SharedState, udp_port: u16) {
                         classification.presence = label != "absent";
                         classification.confidence =
                             (conf * 0.7 + classification.confidence * 0.3).clamp(0.0, 1.0);
+                        info!(
+                            "[DBG-STAGE3-ADAPTIVE] node={} model_conf={:.6} blended_confidence={:.6}",
+                            node_id, conf, classification.confidence
+                        );
+                    } else {
+                        info!(
+                            "[DBG-STAGE3-ADAPTIVE] node={} NO MODEL LOADED, confidence unchanged={:.6}",
+                            node_id, classification.confidence
+                        );
                     }
 
                     ns.rssi_history.push_back(features.mean_rssi);
@@ -6069,6 +6088,12 @@ async fn udp_receiver_task(state: SharedState, udp_port: u16) {
                         })
                         .collect();
 
+                    info!(
+                        "[DBG-STAGE4-FINAL-TX] node={} fused_variance={:.6} fused_motion_band={:.6} fused_breathing_band={:.6} fused_spectral={:.6} fused_mean_rssi={:.6} tx_confidence={:.6} active_node_count={}",
+                        node_id, fused_features.variance, fused_features.motion_band_power,
+                        fused_features.breathing_band_power, fused_features.spectral_power,
+                        fused_features.mean_rssi, classification.confidence, s.node_states.len()
+                    );
                     let mut update = SensingUpdate {
                         msg_type: "sensing_update".to_string(),
                         timestamp: chrono::Utc::now().timestamp_millis() as f64 / 1000.0,

@@ -204,6 +204,63 @@ Active feature branch: `ruvsense-full-implementation` (PR #77)
 
 ---
 
+## My Local Setup & Session Continuity (EvView)
+
+Personal notes so a fresh Claude Code session (after `/clear`) has full context without
+re-explaining. See `my-journal/SESSION-*-NOTES.md` for the full narrative of each session;
+this section is just the load-bearing facts for troubleshooting.
+
+### Hardware
+- 3x ESP32-S3-N16R8 boards (16MB flash / 8MB PSRAM), flashed with EvView firmware.
+- Board connects via native USB (not the separate UART/COM port) — shows up as
+  `/dev/cu.usbmodem101` on macOS, identified by macOS as an Espressif "USB JTAG/serial debug unit".
+- Mac: MacBook Pro M4 Pro, macOS Sequoia.
+- Router: Eero Pro 6E mesh. Home WiFi is a single merged SSID across 2.4/5/6GHz bands — the
+  ESP32-S3 only supports 2.4GHz but joins fine, Eero auto-steers each device to the band it
+  supports. (WiFi SSID and specific LAN IPs are intentionally not recorded in this file —
+  privacy. Re-derive locally with `networksetup -getairportnetwork en0` / `ipconfig getifaddr en0`
+  if needed.)
+
+### Running the dashboard on real hardware
+```bash
+cd v2
+cargo run -p wifi-densepose-sensing-server --no-default-features -- --source esp32
+```
+Open **`http://127.0.0.1:8080/ui/index.html`** — use `127.0.0.1`, not `localhost`, and don't
+add `#demo` to the URL. A stray unrelated process squatting port 8080 over IPv6 has twice caused
+`ERR_EMPTY_RESPONSE` on `localhost` (once a leftover `python -m http.server`, running for weeks);
+if it recurs, check `lsof -nP -iTCP:8080 -sTCP:LISTEN` and kill anything that isn't
+`sensing-server`. Avoid the "Demo" / "⚙ Demo" buttons in the UI — those are 100% client-side
+fake animations, not real board data.
+
+Verify real-hardware mode (not simulated):
+```bash
+curl -s http://127.0.0.1:8080/api/v1/status         # expect "source":"esp32"
+curl -s http://127.0.0.1:8080/api/v1/stream/status   # expect "active":true,"source":"esp32"
+```
+The **Sensing** tab (not "Live Demo") is tied directly to real hardware — look for the green
+"LIVE — ESP32 HARDWARE" banner as confirmation it isn't simulated.
+
+### Known bugs (as of 2026-08-04, unfixed)
+1. **Signal Features transient spike.** Confidence briefly flashes to ~700-800% (should cap at
+   100%) with Variance/Motion Band/Spectral Power collapsing to one identical repeated value, for
+   about one frame, then self-corrects. Not reproducible in steady-state (630 clean cycles
+   captured live with zero repeats). Leading theory: an uninitialized/partially-computed frame
+   read or divided before it's fully set. Diagnostic stage-tagged logging
+   (`[DBG-STAGE1-EXTRACT]` → `[DBG-STAGE4-FINAL-TX]`) is already in
+   `v2/crates/wifi-densepose-sensing-server/src/main.rs` (uncommitted), placed specifically to
+   catch this the next time it happens live — grab the timestamp when it's seen on screen and
+   pull those log lines.
+2. **RSSI discrepancy on `/api/v1/nodes`.** Separate bug from the above. That endpoint's
+   `rssi_dbm` (fed by a per-node history buffer's `.back()`) swung from roughly -84 to -51 dBm
+   within 8 seconds while the board's own serial-console RSSI stayed rock-steady the whole time.
+   Not yet root-caused. Note this is a *different* code path from the Sensing tab's own RSSI
+   display (`features.mean_rssi`, delivered live over the WebSocket), which was verified as a
+   single clean write path straight from the real hardware RSSI byte — no fallback/synthetic
+   generator involved there.
+
+---
+
 ## Behavioral Rules (Always Enforced)
 
 - Do what has been asked; nothing more, nothing less
