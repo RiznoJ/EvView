@@ -1,5 +1,8 @@
 # π RuView
 
+> **EvView status (December 2026): deployed and in daily use.**
+> After Session 4 (August 2026) I worked through the remaining issues locally and got dog-scale detection working. The ESP32-S3 runs continuously in my living room, and a scheduled agent sends a notification to my phone whenever my dogs are detected there. I stopped publishing at that point because the system now runs on live data from inside my home, and under this project's local-first design that data and my network details stay off GitHub. The build journal below documents the public build through Session 4, and [Session 5](my-journal/SESSION-5-NOTES.md) summarizes the work since. I make occasional bug fixes locally and will post updates for new use cases, hardware upgrades or router changes.
+
 📓 [Follow my build journal](my-journal/)
 
 <p align="center">
